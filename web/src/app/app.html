@@ -1,0 +1,37 @@
+<main>
+  <h1>Archive Search</h1>
+  <p class="sub">Angular signals + ASP.NET Core demo</p>
+
+  <input
+    type="search"
+    placeholder="Search documents, e.g. sap, gdpr, invoice"
+    aria-label="Search documents"
+    [value]="query()"
+    (input)="onInput($any($event.target).value)"
+  />
+
+  @if (results.error()) {
+    <p class="error" role="alert">Could not load results. Is the API running on port 5234?</p>
+  } @else if (results.isLoading() && !results.hasValue()) {
+    <p class="muted">Loading…</p>
+  } @else {
+    <p class="muted" aria-live="polite">{{ total() }} result{{ total() === 1 ? '' : 's' }}</p>
+    <ul>
+      @for (d of results.value()?.items; track d.id) {
+        <li>
+          <span class="tag">{{ d.category }}</span>
+          <strong>{{ d.title }}</strong>
+          <small>{{ d.snippet }}</small>
+        </li>
+      } @empty {
+        <li class="muted">Nothing found.</li>
+      }
+    </ul>
+
+    <nav class="pager">
+      <button (click)="prev()" [disabled]="!canPrev()">Prev</button>
+      <span>Page {{ page() }} / {{ pages() }}</span>
+      <button (click)="next()" [disabled]="!canNext()">Next</button>
+    </nav>
+  }
+</main>
