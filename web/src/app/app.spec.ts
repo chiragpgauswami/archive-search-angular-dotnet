@@ -1,37 +1,42 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ArchiveApi } from './archive-api';
 import { App } from './app';
 
 describe('App', () => {
-  beforeEach(() =>
-    TestBed.configureTestingModule({
-      imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
-    }),
-  );
+  beforeEach(() => TestBed.configureTestingModule({
+    imports: [App], providers: [provideHttpClient(), provideHttpClientTesting()],
+  }));
 
-  it('resets to page 1 and updates the query signal when typing', () => {
+  it('switching role clears selection and filters and sends the new role', () => {
     const app = TestBed.createComponent(App).componentInstance;
-    app.next();
-    app.onInput('sap');
-    expect(app.query()).toBe('sap');
+    app.selectedId.set(3);
+    app.category.set('Contract');
+    app.source.set('SAP ECC 6.0');
+    app.setRole('auditor');
+    expect(TestBed.inject(ArchiveApi).role()).toBe('auditor');
+    expect(app.selectedId()).toBeNull();
+    expect(app.category()).toBeNull();
+    expect(app.source()).toBeNull();
+    expect(TestBed.inject(ArchiveApi).headers()).toEqual({ 'X-Role': 'auditor' });
+  });
+
+  it('changing a filter sends the list back to page 1', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    app.page.set(3);
+    app.category.set('Invoice');
     expect(app.page()).toBe(1);
   });
 
-  it('derives page count and prev/next availability from the response', async () => {
+  it('requests documents with the role header and active filters', async () => {
     const fixture = TestBed.createComponent(App);
     const http = TestBed.inject(HttpTestingController);
+    fixture.componentInstance.category.set('Audit');
     fixture.detectChanges();
     TestBed.tick();
-    http.expectOne((r) => r.url.endsWith('/api/documents')).flush({
-      items: [{ id: 1, title: 'A', category: 'Invoice', snippet: 's' }],
-      total: 20, page: 1, pageSize: 8,
-    });
-    await fixture.whenStable();
-    const app = fixture.componentInstance;
-    expect(app.pages()).toBe(3);
-    expect(app.canPrev()).toBe(false);
-    expect(app.canNext()).toBe(true);
+    const req = http.expectOne((r) => r.url.endsWith('/api/documents') && r.params.get('category') === 'Audit');
+    expect(req.request.headers.get('X-Role')).toBe('viewer');
+    req.flush({ items: [], total: 0, page: 1, pageSize: 8 });
   });
 });

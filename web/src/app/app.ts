@@ -1,51 +1,59 @@
-import { Component, computed, signal } from '@angular/core';
 import { httpResource } from '@angular/common/http';
+import { Component, inject, linkedSignal, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { debounceTime, distinctUntilChanged, map } from 'rxjs';
+import { API, ArchiveApi, Facets, Paged, Role } from './archive-api';
+import { AskPanel } from './ask-panel';
+import { DocDetail } from './doc-detail';
+import { DocList } from './doc-list';
+import { SearchBar } from './search-bar';
 
-interface Doc { id: number; title: string; category: string; snippet: string }
-interface Paged { items: Doc[]; total: number; page: number; pageSize: number }
-
-const API = 'http://localhost:5234/api/documents';
 const PAGE_SIZE = 8;
 
 @Component({
   selector: 'app-root',
+  imports: [SearchBar, DocList, DocDetail, AskPanel],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
 export class App {
-  // Writable signals: what the user controls.
+  protected readonly api = inject(ArchiveApi);
   readonly query = signal('');
-  readonly page = signal(1);
+  readonly category = signal<string | null>(null);
+  readonly source = signal<string | null>(null);
+  readonly selectedId = signal<number | null>(null);
 
-  // RxJS only where time matters: debounce typing, then back to a signal.
-  private readonly debouncedQuery = toSignal(
-    toObservable(this.query).pipe(
-      map((q) => q.trim()),
-      debounceTime(300),
-      distinctUntilChanged(),
-    ),
+  // Debounce only the typing; filters apply at once.
+  private readonly debounced = toSignal(
+    toObservable(this.query).pipe(map((q) => q.trim()), debounceTime(300), distinctUntilChanged()),
     { initialValue: '' },
   );
+  // Any change to what is searched sends the list back to page 1.
+  readonly page = linkedSignal({
+    source: () => [this.debounced(), this.category(), this.source(), this.api.role()] as const,
+    computation: () => 1,
+  });
 
-  // Signal-driven fetch: re-runs when debouncedQuery or page change, cancels stale requests.
-  readonly results = httpResource<Paged>(() => ({
-    url: API,
-    params: { q: this.debouncedQuery(), page: this.page(), pageSize: PAGE_SIZE },
-  }));
+  readonly facets = httpResource<Facets>(() => ({ url: `${API}/documents/facets`, headers: this.api.headers() }));
+  readonly results = httpResource<Paged>(() => {
+    const [q, category, source] = [this.debounced(), this.category(), this.source()];
+    return {
+      url: `${API}/documents`,
+      headers: this.api.headers(),
+      params: { page: this.page(), pageSize: PAGE_SIZE, ...(q ? { q } : {}), ...(category ? { category } : {}), ...(source ? { source } : {}) },
+    };
+  });
 
-  // Derived state: no manual syncing.
-  readonly total = computed(() => this.results.value()?.total ?? 0);
-  readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE_SIZE)));
-  readonly canPrev = computed(() => this.page() > 1);
-  readonly canNext = computed(() => this.page() < this.pages());
-
-  onInput(value: string) {
-    this.query.set(value);
-    this.page.set(1);
+  setRole(role: Role) {
+    this.api.role.set(role);
+    // Facets and visible documents differ per role, so nothing from the old role may linger.
+    this.selectedId.set(null);
+    this.category.set(null);
+    this.source.set(null);
   }
 
-  prev() { this.page.update((p) => p - 1); }
-  next() { this.page.update((p) => p + 1); }
+  open(id: number) {
+    this.selectedId.set(id);
+    if (matchMedia('(max-width: 899px)').matches) document.getElementById('detail')?.scrollIntoView({ block: 'start' });
+  }
 }

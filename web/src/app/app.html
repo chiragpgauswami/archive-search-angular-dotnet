@@ -1,37 +1,24 @@
-<main>
-  <h1>Archive Search</h1>
-  <p class="sub">Angular signals + ASP.NET Core demo</p>
+<header class="top">
+  <div>
+    <h1>ViewBox Lite</h1>
+    <p class="muted">Search and ask your archived records</p>
+  </div>
+  <div class="role" role="group" aria-label="Viewing as">
+    <span class="muted">Viewing as</span>
+    @for (r of ['viewer', 'auditor']; track r) {
+      <button type="button" class="btn" [class.primary]="api.role() === r" [attr.aria-pressed]="api.role() === r"
+        (click)="setRole($any(r))">{{ r }}</button>
+    }
+  </div>
+</header>
 
-  <input
-    type="search"
-    placeholder="Search documents, e.g. sap, gdpr, invoice"
-    aria-label="Search documents"
-    [value]="query()"
-    (input)="onInput($any($event.target).value)"
-  />
-
-  @if (results.error()) {
-    <p class="error" role="alert">Could not load results. Is the API running on port 5234?</p>
-  } @else if (results.isLoading() && !results.hasValue()) {
-    <p class="muted">Loading…</p>
-  } @else {
-    <p class="muted" aria-live="polite">{{ total() }} result{{ total() === 1 ? '' : 's' }}</p>
-    <ul>
-      @for (d of results.value()?.items; track d.id) {
-        <li>
-          <span class="tag">{{ d.category }}</span>
-          <strong>{{ d.title }}</strong>
-          <small>{{ d.snippet }}</small>
-        </li>
-      } @empty {
-        <li class="muted">Nothing found.</li>
-      }
-    </ul>
-
-    <nav class="pager">
-      <button (click)="prev()" [disabled]="!canPrev()">Prev</button>
-      <span>Page {{ page() }} / {{ pages() }}</span>
-      <button (click)="next()" [disabled]="!canNext()">Next</button>
-    </nav>
-  }
+<main class="grid">
+  <section class="left" aria-label="Documents">
+    <app-search-bar [facets]="facets.value()" [(query)]="query" [(category)]="category" [(source)]="source" />
+    <app-doc-list [res]="results" [selectedId]="selectedId()" [page]="page()" (picked)="open($event)" (pageChange)="page.set($event)" />
+  </section>
+  <section class="right">
+    <app-ask-panel (open)="open($event)" />
+    <div id="detail"><app-doc-detail [id]="selectedId()" /></div>
+  </section>
 </main>
